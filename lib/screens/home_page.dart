@@ -9,9 +9,20 @@ class HomePage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Accueil')),
       body: Center(
-        child: Text(
-          'Bienvenue, $user 👋',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Bienvenue, $user 👋',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pushNamed(context, '/contacts'),
+              icon: const Icon(Icons.contacts),
+              label: const Text('Gérer mes contacts'),
+            ),
+          ],
         ),
       ),
     );
