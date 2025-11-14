@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/contact.dart';
-import '../services/storage_service.dart';
+import '../services/db_service.dart';
 import 'add_contact_page.dart';
 import 'edit_contact_page.dart';
 
@@ -12,64 +12,33 @@ class ContactsListPage extends StatefulWidget {
 }
 
 class _ContactsListPageState extends State<ContactsListPage> {
-  final List<Contact> contacts = [];
-  bool _loading = true;
+  List<Contact> contacts = [];
+  bool loading = true;
 
   @override
   void initState() {
     super.initState();
-    _load(); // قراءة JSON
+    _load();
   }
 
   Future<void> _load() async {
-    final items = await StorageService.readAll();
+    final data = await DbService.instance.getAllContacts();
     setState(() {
-      contacts
-        ..clear()
-        ..addAll(items);
-      _loading = false;
+      contacts = data;
+      loading = false;
     });
-  }
-
-  Future<void> _persist() async {
-    await StorageService.writeAll(contacts);
-  }
-
-  Future<void> _addContact(Contact c) async {
-    setState(() => contacts.add(c));
-    await _persist();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Contact ajouté.')),
-    );
-  }
-
-  Future<void> _deleteContact(String id) async {
-    setState(() => contacts.removeWhere((c) => c.id == id));
-    await _persist();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Contact supprimé.')),
-    );
-  }
-
-  Future<void> _editContact(Contact updated) async {
-    final idx = contacts.indexWhere((c) => c.id == updated.id);
-    if (idx != -1) {
-      setState(() => contacts[idx] = updated);
-      await _persist();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Contact modifié.')),
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Mes Contacts')),
-      body: _loading
+      appBar: AppBar(title: const Text('Mes contacts')),
+      body: loading
           ? const Center(child: CircularProgressIndicator())
           : contacts.isEmpty
-          ? const Center(child: Text('Aucun contact. Ajoutez-en avec +'))
+          ? const Center(
+        child: Text('Aucun contact. Ajoutez-en avec le bouton +'),
+      )
           : ListView.separated(
         itemCount: contacts.length,
         separatorBuilder: (_, __) => const Divider(height: 1),
@@ -77,48 +46,73 @@ class _ContactsListPageState extends State<ContactsListPage> {
           final c = contacts[i];
           return ListTile(
             leading: CircleAvatar(
-              child: Text(c.name.isNotEmpty ? c.name[0].toUpperCase() : '?'),
+              child: Text(
+                c.name.isNotEmpty
+                    ? c.name[0].toUpperCase()
+                    : '?',
+              ),
             ),
             title: Text(c.name),
-            subtitle: Text(c.phone),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.phone),
+                if (c.email.isNotEmpty)
+                  Text(
+                    c.email,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+              ],
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  tooltip: 'Modifier',
                   icon: const Icon(Icons.edit, color: Colors.blue),
                   onPressed: () async {
-                    final updated = await Navigator.push<Contact?>(
+                    final updated =
+                    await Navigator.push<Contact?>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => EditContactPage(contact: c),
+                        builder: (_) =>
+                            EditContactPage(contact: c),
                       ),
                     );
-                    if (updated != null) await _editContact(updated);
+                    if (updated != null) {
+                      await DbService.instance
+                          .updateContact(updated);
+                      _load();
+                    }
                   },
                 ),
                 IconButton(
-                  tooltip: 'Supprimer',
                   icon: const Icon(Icons.delete, color: Colors.red),
                   onPressed: () async {
-                    final ok = await showDialog<bool>(
+                    final confirm = await showDialog<bool>(
                       context: context,
                       builder: (_) => AlertDialog(
                         title: const Text('Supprimer'),
-                        content: Text('Supprimer ${c.name} ?'),
+                        content:
+                        Text('Supprimer ${c.name} ?'),
                         actions: [
                           TextButton(
-                            onPressed: () => Navigator.pop(context, false),
+                            onPressed: () =>
+                                Navigator.pop(context, false),
                             child: const Text('Annuler'),
                           ),
                           ElevatedButton(
-                            onPressed: () => Navigator.pop(context, true),
+                            onPressed: () =>
+                                Navigator.pop(context, true),
                             child: const Text('Supprimer'),
                           ),
                         ],
                       ),
                     );
-                    if (ok == true) await _deleteContact(c.id);
+                    if (confirm == true) {
+                      await DbService.instance
+                          .deleteContact(c.id);
+                      _load();
+                    }
                   },
                 ),
               ],
@@ -127,14 +121,18 @@ class _ContactsListPageState extends State<ContactsListPage> {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        tooltip: 'Ajouter un contact',
         child: const Icon(Icons.add),
         onPressed: () async {
           final newContact = await Navigator.push<Contact?>(
             context,
-            MaterialPageRoute(builder: (_) => const AddContactPage()),
+            MaterialPageRoute(
+              builder: (_) => const AddContactPage(),
+            ),
           );
-          if (newContact != null) await _addContact(newContact);
+          if (newContact != null) {
+            await DbService.instance.insertContact(newContact);
+            _load();
+          }
         },
       ),
     );
