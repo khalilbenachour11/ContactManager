@@ -1,9 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/contact.dart';
 
 class EditContactPage extends StatefulWidget {
   final Contact contact;
-
   const EditContactPage({super.key, required this.contact});
 
   @override
@@ -11,101 +12,85 @@ class EditContactPage extends StatefulWidget {
 }
 
 class _EditContactPageState extends State<EditContactPage> {
-  late TextEditingController name;
-  late TextEditingController phone;
-  late TextEditingController email;
-
-  bool _isValidEmail(String mail) {
-    if (mail.isEmpty) return true;
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-    return emailRegex.hasMatch(mail);
-  }
-
-  void _save() {
-    final n = name.text.trim();
-    final p = phone.text.trim();
-    final e = email.text.trim();
-
-    if (n.isEmpty || p.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nom et téléphone obligatoires.')),
-      );
-      return;
-    }
-
-    if (!_isValidEmail(e)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email invalide.')),
-      );
-      return;
-    }
-
-    final updated = Contact(
-      id: widget.contact.id,
-      name: n,
-      phone: p,
-      email: e,
-    );
-
-    Navigator.pop(context, updated);
-  }
+  late TextEditingController _name, _phone, _email;
+  String? _imagePath;
 
   @override
   void initState() {
     super.initState();
-    name = TextEditingController(text: widget.contact.name);
-    phone = TextEditingController(text: widget.contact.phone);
-    email = TextEditingController(text: widget.contact.email);
+    _name = TextEditingController(text: widget.contact.name);
+    _phone = TextEditingController(text: widget.contact.phone.replaceFirst('216', ''));
+    _email = TextEditingController(text: widget.contact.email ?? '');
+    _imagePath = widget.contact.imagePath;
+  }
+
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked != null && mounted) {
+      setState(() => _imagePath = picked.path);
+    }
+  }
+
+  String _formatPhone(String p) {
+    String cleaned = p.replaceAll(RegExp(r'[^\d]'), '');
+    if (cleaned.length == 8) cleaned = '216$cleaned';
+    return cleaned;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Modifier contact')),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(
-                labelText: 'Nom',
-                border: OutlineInputBorder(),
-              ),
+      appBar: AppBar(title: const Text('Modifier le contact')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          GestureDetector(
+            onTap: _pickImage,
+            child: CircleAvatar(
+              radius: 60,
+              backgroundImage: _imagePath != null ? FileImage(File(_imagePath!)) : null,
+              child: _imagePath == null ? const Icon(Icons.camera_alt, size: 50) : null,
+              backgroundColor: Colors.deepPurple.shade200,
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Téléphone',
-                border: OutlineInputBorder(),
-              ),
+          ),
+          const SizedBox(height: 30),
+          TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nom complet')),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Téléphone (8 chiffres)'),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email (facultatif)')),
+          const SizedBox(height: 30),
+          ElevatedButton.icon(
+            onPressed: () {
+              final phoneClean = _phone.text.replaceAll(RegExp(r'[^\d]'), '');
+              if (_name.text.trim().isEmpty || phoneClean.length != 8) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Vérifiez les champs')),
+                );
+                return;
+              }
+              final updated = Contact(
+                id: widget.contact.id,
+                name: _name.text.trim(),
+                phone: _formatPhone(_phone.text),
+                email: _email.text.isEmpty ? null : _email.text.trim(),
+                imagePath: _imagePath,
+              );
+              Navigator.pop(context, updated);
+            },
+            icon: const Icon(Icons.save),           // ← لازم يكون موجود
+            label: const Text('Sauvegarder'),       // ← لازم يكون موجود
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepPurple,
+              minimumSize: const Size(double.infinity, 55),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email (optionnel)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepPurple,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 45),
-                ),
-                child: const Text('Enregistrer'),
-              ),
-            )
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -1,136 +1,102 @@
 import 'package:flutter/material.dart';
 import '../services/db_service.dart';
-import '../services/auth_memory.dart';
-import '../models/user.dart';
+import '../services/auth_memory.dart';   // ← لازم تضيفه!!
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
-
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  bool hide = true;
-
-  bool _isValidEmail(String mail) {
-    final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
-    return emailRegex.hasMatch(mail);
-  }
-
-  Future<void> _login() async {
-    final mail = email.text.trim();
-    final pass = password.text;
-
-    if (mail.isEmpty || pass.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Veuillez remplir tous les champs.')),
-      );
-      return;
-    }
-
-    if (!_isValidEmail(mail)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email invalide !')),
-      );
-      return;
-    }
-
-    // نجيب اليوزر من SQLite
-    final User? user =
-    await DbService.instance.getUserByEmailAndPassword(mail, pass);
-
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Email ou mot de passe incorrect.')),
-      );
-      return;
-    }
-
-    // نحفظ الsession الحالية
-    AuthMemory.userId = user.id;
-    AuthMemory.email = user.email;
-
-    Navigator.pushNamed(context, '/home', arguments: user.email);
-  }
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F0FF),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Card(
-            elevation: 8,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Connexion',
-                    style:
-                    TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: email,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: password,
-                    obscureText: hide,
-                    decoration: InputDecoration(
-                      labelText: 'Mot de passe',
-                      prefixIcon: const Icon(Icons.lock),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                            hide ? Icons.visibility : Icons.visibility_off),
-                        onPressed: () {
-                          setState(() => hide = !hide);
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        _login();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.deepPurple,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(double.infinity, 45),
-                      ),
-                      child: const Text('Se connecter'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pushNamed(context, '/register');
-                    },
-                    child: const Text("Créer un compte"),
-                  ),
-                ],
+      appBar: AppBar(
+        title: const Text('Se connecter'),
+        backgroundColor: Colors.deepPurple,
+        foregroundColor: Colors.white,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                prefixIcon: Icon(Icons.email),
+                border: OutlineInputBorder(),
               ),
             ),
-          ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Mot de passe',
+                prefixIcon: Icon(Icons.lock),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: _isLoading
+                  ? null
+                  : () async {
+                setState(() => _isLoading = true);
+
+                final email = _email.text.trim();
+                final password = _password.text;
+
+                if (email.isEmpty || password.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Remplissez tous les champs')),
+                  );
+                  setState(() => _isLoading = false);
+                  return;
+                }
+
+                final userId = await DBService.instance.getUser(email, password);
+
+                if (userId != null) {
+                  // السطر الأسطوري اللي يخلّي الجهات تظهر إلى الأبد
+                  AuthMemory.userId = userId;
+
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Connexion réussie !')),
+                  );
+
+                  Navigator.pushReplacementNamed(context, '/home');
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Email ou mot de passe incorrect')),
+                  );
+                }
+
+                setState(() => _isLoading = false);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                minimumSize: const Size(double.infinity, 50),
+              ),
+              child: _isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text('Se connecter', style: TextStyle(fontSize: 18)),
+            ),
+            const SizedBox(height: 16),
+            TextButton(
+              onPressed: () => Navigator.pushReplacementNamed(context, '/register'),
+              child: const Text('Pas de compte ? S\'inscrire'),
+            ),
+          ],
         ),
       ),
     );

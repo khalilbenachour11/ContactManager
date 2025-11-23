@@ -1,27 +1,40 @@
+import '../services/auth_memory.dart';
+
 class Contact {
-  String id;
-  String name;
-  String phone;
-  String email;
+  final int? id;
+  final String name;
+  final String phone;
+  final String? email;
+  final String? imagePath;
 
   Contact({
-    required this.id,
+    this.id,
     required this.name,
     required this.phone,
-    required this.email,
+    this.email,
+    this.imagePath,
   });
 
-  factory Contact.fromMap(Map<String, dynamic> m) => Contact(
-    id: m['id'] as String,
-    name: m['name'] as String,
-    phone: m['phone'] as String,
-    email: (m['email'] ?? '') as String,
-  );
+  Map<String, dynamic> toMap() {
+    final currentUserId = AuthMemory.userId ?? 1;  // الحل النهائي
 
-  Map<String, dynamic> toMap() => {
-    'id': id,
-    'name': name,
-    'phone': phone,
-    'email': email,
-  };
+    return {
+      'id': id,
+      'userId': currentUserId,
+      'name': name,
+      'phone': phone,
+      'email': email,
+      'imagePath': imagePath,
+    };
+  }
+
+  factory Contact.fromMap(Map<String, dynamic> map) {
+    return Contact(
+      id: map['id'] as int?,
+      name: map['name'] as String,
+      phone: map['phone'] as String,
+      email: map['email'] as String?,
+      imagePath: map['imagePath'] as String?,
+    );
+  }
 }

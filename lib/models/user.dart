@@ -4,18 +4,13 @@ class User {
   String email;
   String password;
 
-  User({
-    this.id,
-    required this.name,
-    required this.email,
-    required this.password,
-  });
+  User({this.id, required this.name, required this.email, required this.password});
 
-  factory User.fromMap(Map<String, dynamic> m) => User(
-    id: m['id'] as int?,
-    name: m['name'] as String,
-    email: m['email'] as String,
-    password: m['password'] as String,
+  factory User.fromMap(Map<String, dynamic> map) => User(
+    id: map['id'] as int?,
+    name: map['name'] as String,
+    email: map['email'] as String,
+    password: map['password'] as String,
   );
 
   Map<String, dynamic> toMap() => {

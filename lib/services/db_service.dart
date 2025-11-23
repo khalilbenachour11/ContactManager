@@ -1,149 +1,122 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../models/contact.dart';
-import '../models/user.dart';
 import 'auth_memory.dart';
 
-class DbService {
-  DbService._();
-  static final DbService instance = DbService._();
+class DBService {
+  static final DBService instance = DBService._init();
+  static Database? _database;
 
-  Database? _db;
+  DBService._init();
 
   Future<Database> get database async {
-    if (_db != null) return _db!;
-    _db = await _initDb();
-    return _db!;
+    if (_database != null) return _database!;
+    _database = await _initDB('gestion_contacts.db');
+    return _database!;
   }
 
-  Future<Database> _initDb() async {
+  Future<Database> _initDB(String fileName) async {
     final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'gestion_contacts.db');
+    final path = join(await dbPath, fileName);
 
     return await openDatabase(
       path,
-      version: 4, // 🔴 مهم: نرفع الversion باش يطبق onUpgrade
-      onCreate: (db, version) async {
-        // جدول المستخدمين
-        await db.execute('''
-          CREATE TABLE users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            password TEXT NOT NULL
-          )
-        ''');
-
-        // جدول الكونتاكت
-        await db.execute('''
-          CREATE TABLE contacts (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            phone TEXT NOT NULL,
-            email TEXT,
-            owner TEXT NOT NULL
-          )
-        ''');
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        // نغطي كل الحالات القديمة تقريبًا
-        if (oldVersion < 2) {
-          await db.execute('ALTER TABLE contacts ADD COLUMN email TEXT;');
-        }
-        if (oldVersion < 3) {
-          await db.execute('ALTER TABLE contacts ADD COLUMN owner TEXT;');
-        }
-        if (oldVersion < 4) {
-          await db.execute('''
-            CREATE TABLE IF NOT EXISTS users (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              name TEXT NOT NULL,
-              email TEXT NOT NULL UNIQUE,
-              password TEXT NOT NULL
-            )
-          ''');
-        }
-      },
+      version: 1,
+      onCreate: _createDB,
     );
   }
 
-  // ================= USERS =================
+  Future _createDB(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password TEXT NOT NULL
+    )
+    ''');
 
-  Future<int> createUser(User u) async {
-    final db = await database;
-    return await db.insert('users', u.toMap());
+    await db.execute('''
+      CREATE TABLE contacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        userId INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT,
+        imagePath TEXT,
+        FOREIGN KEY (userId) REFERENCES users (id) ON DELETE CASCADE
+      )
+    ''');
   }
 
-  Future<User?> getUserByEmail(String email) async {
-    final db = await database;
-    final rows = await db.query(
-      'users',
-      where: 'email = ?',
-      whereArgs: [email],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return User.fromMap(rows.first);
+  Future<void> init() async {
+    await database; // فقط لضمان التهيئة
   }
 
-  Future<User?> getUserByEmailAndPassword(
-      String email, String password) async {
-    final db = await database;
-    final rows = await db.query(
+  // ==================== USERS ====================
+  Future<int> insertUser(String name, String email, String password) async {
+    final db = await instance.database;
+    final id = await db.insert('users', {
+      'name': name,
+      'email': email,
+      'password': password,
+    });
+    AuthMemory.saveUser(id, email, password);
+    return id;
+  }
+
+  Future<int?> getUser(String email, String password) async {
+    final db = await instance.database;
+    final maps = await db.query(
       'users',
       where: 'email = ? AND password = ?',
       whereArgs: [email, password],
-      limit: 1,
     );
-    if (rows.isEmpty) return null;
-    return User.fromMap(rows.first);
+    if (maps.isNotEmpty) {
+      final user = maps.first;
+      AuthMemory.saveUser(user['id'] as int, email, password);
+      return user['id'] as int;
+    }
+    return null;
   }
 
-  // ================= CONTACTS =================
+  Future<bool> userExists(String email) async {
+    final db = await instance.database;
+    final result = await db.query('users', where: 'email = ?', whereArgs: [email]);
+    return result.isNotEmpty;
+  }
 
-  Future<List<Contact>> getAllContacts() async {
-    final db = await database;
-    final userEmail = AuthMemory.email;
-    if (userEmail == null) return [];
+  // ==================== CONTACTS ====================
+  Future<int> insertContact(Contact contact) async {
+    final db = await instance.database;
+    return await db.insert('contacts', contact.toMap());
+  }
 
-    final rows = await db.query(
+  Future<int> updateContact(Contact contact) async {
+    final db = await instance.database;
+    return await db.update(
       'contacts',
-      where: 'owner = ?',
-      whereArgs: [userEmail],
+      contact.toMap(),
+      where: 'id = ?',
+      whereArgs: [contact.id],
+    );
+  }
+
+  Future<int> deleteContact(int id) async {
+    final db = await instance.database;
+    return await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<List<Contact>> getContacts() async {
+    if (AuthMemory.userId == null) return [];
+
+    final db = await instance.database;
+    final maps = await db.query(
+      'contacts',
+      where: 'userId = ?',
+      whereArgs: [AuthMemory.userId],
       orderBy: 'name ASC',
     );
-    return rows.map((e) => Contact.fromMap(e)).toList();
-  }
-
-  Future<void> insertContact(Contact c) async {
-    final db = await database;
-    final userEmail = AuthMemory.email;
-    if (userEmail == null) return;
-
-    final data = c.toMap()..['owner'] = userEmail;
-    await db.insert(
-      'contacts',
-      data,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<void> updateContact(Contact c) async {
-    final db = await database;
-    await db.update(
-      'contacts',
-      c.toMap(),
-      where: 'id = ?',
-      whereArgs: [c.id],
-    );
-  }
-
-  Future<void> deleteContact(String id) async {
-    final db = await database;
-    await db.delete(
-      'contacts',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return maps.map((m) => Contact.fromMap(m)).toList();
   }
 }
