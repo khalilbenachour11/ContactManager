@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "723851634564",
+    "project_id": "gestion-contacts-khalil",
+    "storage_bucket": "gestion-contacts-khalil.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723851634564:android:4af0a2e83b311e30ee5fd1",
+        "android_client_info": {
+          "package_name": "com.example.gestion_contacts"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxwvRrTPVFyoViKT0VUbZC0cw_HLAVyY0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
